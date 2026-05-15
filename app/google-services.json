@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "173710940",
+    "project_id": "jal-sanchay-tracker-dd17d",
+    "storage_bucket": "jal-sanchay-tracker-dd17d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:173710940:android:7ba85e7538c2d96d901099",
+        "android_client_info": {
+          "package_name": "com.jalsanchay.tracker"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC00z4fvd5MFev0JG-vlU4dWumNlAzkgvw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
