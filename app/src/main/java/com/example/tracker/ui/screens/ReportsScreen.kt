@@ -5,9 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -20,7 +18,7 @@ import java.util.*
 @Composable
 fun ReportsScreen(viewModel: MainViewModel) {
     val rainfallRecords by viewModel.rainfallRecords.collectAsState(initial = emptyList())
-    val dateFormat = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
+    val dateFormat = remember { SimpleDateFormat("dd MMM yyyy", Locale.getDefault()) }
 
     LazyColumn(
         modifier = Modifier
@@ -65,7 +63,8 @@ fun ReportsScreen(viewModel: MainViewModel) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text(text = dateFormat.format(Date(record.date)), style = MaterialTheme.typography.labelLarge)
+                            val dateText = remember(record.date) { dateFormat.format(Date(record.date)) }
+                            Text(text = dateText, style = MaterialTheme.typography.labelLarge)
                             Text(text = "${record.amountMm} mm rainfall", style = MaterialTheme.typography.bodySmall)
                         }
                         Text(
@@ -88,8 +87,8 @@ fun ReportsScreen(viewModel: MainViewModel) {
 
 @Composable
 fun SimpleChart(records: List<RainfallRecordEntity>) {
-    val recentRecords = records.take(7).reversed()
-    val maxLiters = recentRecords.maxOfOrNull { it.litersSaved } ?: 1f
+    val recentRecords = remember(records) { records.take(7).reversed() }
+    val maxLiters = remember(recentRecords) { recentRecords.maxOfOrNull { it.litersSaved } ?: 1f }
 
     Column {
         Text(text = "Last 7 Entries", style = MaterialTheme.typography.titleSmall)
@@ -102,7 +101,9 @@ fun SimpleChart(records: List<RainfallRecordEntity>) {
             verticalAlignment = Alignment.Bottom
         ) {
             recentRecords.forEach { record ->
-                val barHeight = if (maxLiters > 0) (record.litersSaved / maxLiters) * 180 else 0f
+                val barHeight = remember(record.litersSaved, maxLiters) {
+                    if (maxLiters > 0) (record.litersSaved / maxLiters) * 180 else 0f
+                }
                 Box(
                     modifier = Modifier
                         .weight(1f)

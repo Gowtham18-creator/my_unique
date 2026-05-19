@@ -16,7 +16,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.jalsanchay.tracker.data.RainfallRecordEntity
 import com.jalsanchay.tracker.ui.components.*
 import com.jalsanchay.tracker.ui.theme.*
 import com.jalsanchay.tracker.viewmodel.MainViewModel
@@ -42,11 +41,11 @@ fun AnalyticsScreen(viewModel: MainViewModel) {
     
     val records by viewModel.rainfallRecords.collectAsState(initial = emptyList())
     val userPrefs by viewModel.userPreferences.collectAsState(initial = null)
-    
-    val now = System.currentTimeMillis()
-    val dayMillis = 24 * 60 * 60 * 1000L
+    val tankLevel by viewModel.currentTankLevel.collectAsState()
     
     val filteredRecords = remember(records, selectedTab) {
+        val now = System.currentTimeMillis()
+        val dayMillis = 24 * 60 * 60 * 1000L
         val startTime = when (selectedTab) {
             "Weekly" -> now - (7 * dayMillis)
             "Monthly" -> now - (30 * dayMillis)
@@ -56,12 +55,45 @@ fun AnalyticsScreen(viewModel: MainViewModel) {
         records.filter { it.date >= startTime }.sortedBy { it.date }
     }
 
-    val totalSaved = filteredRecords.sumOf { it.litersSaved.toDouble() }.toFloat()
-    val avgRainfall = if (filteredRecords.isNotEmpty()) filteredRecords.map { it.amountMm }.average().toFloat() else 0f
+    val totalSaved by remember(filteredRecords) {
+        derivedStateOf { filteredRecords.sumOf { it.litersSaved.toDouble() }.toFloat() }
+    }
     
-    val tankFillPercentage = remember(viewModel.currentTankLevel.value, userPrefs) {
-        val capacity = userPrefs?.tankCapacityLiters ?: 1f
-        if (capacity > 0) (viewModel.currentTankLevel.value / capacity * 100).toInt().coerceIn(0, 100) else 0
+    val avgRainfall by remember(filteredRecords) {
+        derivedStateOf { if (filteredRecords.isNotEmpty()) filteredRecords.map { it.amountMm }.average().toFloat() else 0f }
+    }
+    
+    val tankFillPercentage by remember(tankLevel, userPrefs) {
+        derivedStateOf {
+            val capacity = userPrefs?.tankCapacityLiters ?: 1f
+            if (capacity > 0) (tankLevel / capacity * 100).toInt().coerceIn(0, 100) else 0
+        }
+    }
+
+    // Pre-calculate chart models to avoid heavy work during composition
+    val rainfallChartModel = remember(filteredRecords) {
+        if (filteredRecords.isNotEmpty()) {
+            entryModelOf(filteredRecords.mapIndexed { index, record -> entryOf(index, record.amountMm) })
+        } else null
+    }
+
+    val cumulativeChartModel = remember(filteredRecords) {
+        if (filteredRecords.isNotEmpty()) {
+            var cumulative = 0f
+            val cumulativeEntries = filteredRecords.mapIndexed { index, record ->
+                cumulative += record.litersSaved
+                entryOf(index, cumulative)
+            }
+            entryModelOf(cumulativeEntries)
+        } else null
+    }
+
+    val horizontalAxisValueFormatter = remember(filteredRecords) {
+        AxisValueFormatter<AxisPosition.Horizontal.Bottom> { value, _ ->
+            filteredRecords.getOrNull(value.toInt())?.let {
+                SimpleDateFormat("dd/MM", Locale.getDefault()).format(Date(it.date))
+            } ?: ""
+        }
     }
 
     PremiumBackground {
@@ -198,17 +230,10 @@ fun AnalyticsScreen(viewModel: MainViewModel) {
                         )
                         Spacer(modifier = Modifier.height(24.dp))
                         
-                        if (filteredRecords.isNotEmpty()) {
-                            val chartEntryModel = entryModelOf(filteredRecords.mapIndexed { index, record -> entryOf(index, record.amountMm) })
-                            val horizontalAxisValueFormatter = AxisValueFormatter<AxisPosition.Horizontal.Bottom> { value, _ ->
-                                filteredRecords.getOrNull(value.toInt())?.let {
-                                    SimpleDateFormat("dd/MM", Locale.getDefault()).format(Date(it.date))
-                                } ?: ""
-                            }
-
+                        if (rainfallChartModel != null) {
                             Chart(
                                 chart = columnChart(),
-                                model = chartEntryModel,
+                                model = rainfallChartModel,
                                 startAxis = rememberStartAxis(),
                                 bottomAxis = rememberBottomAxis(valueFormatter = horizontalAxisValueFormatter),
                                 modifier = Modifier
@@ -233,17 +258,10 @@ fun AnalyticsScreen(viewModel: MainViewModel) {
                         )
                         Spacer(modifier = Modifier.height(24.dp))
                         
-                        if (filteredRecords.isNotEmpty()) {
-                            var cumulative = 0f
-                            val cumulativeEntries = filteredRecords.mapIndexed { index, record ->
-                                cumulative += record.litersSaved
-                                entryOf(index, cumulative)
-                            }
-                            val chartEntryModel = entryModelOf(cumulativeEntries)
-
+                        if (cumulativeChartModel != null) {
                             Chart(
                                 chart = lineChart(),
-                                model = chartEntryModel,
+                                model = cumulativeChartModel,
                                 startAxis = rememberStartAxis(),
                                 bottomAxis = rememberBottomAxis(),
                                 modifier = Modifier

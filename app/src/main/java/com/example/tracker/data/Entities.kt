@@ -18,5 +18,8 @@ data class RainfallRecordEntity(
     val userId: String,
     val date: Long,
     val amountMm: Float,
-    val litersSaved: Float
+    val litersSaved: Float,
+    val roofAreaSqm: Float = 0f,
+    val tankCapacityLiters: Float = 0f,
+    val surfaceType: String = "RCC"
 )

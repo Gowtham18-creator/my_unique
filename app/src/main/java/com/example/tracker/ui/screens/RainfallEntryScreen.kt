@@ -59,7 +59,8 @@ fun RainfallEntryScreen(viewModel: MainViewModel) {
                         amountMm = amount,
                         area = prefs.roofAreaSqm,
                         efficiency = efficiency,
-                        capacity = prefs.tankCapacityLiters
+                        capacity = prefs.tankCapacityLiters,
+                        surfaceType = prefs.surfaceType
                     )
                     rainfallAmount = ""
                     showSuccess = true

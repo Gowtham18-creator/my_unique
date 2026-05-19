@@ -1,19 +1,17 @@
 package com.jalsanchay.tracker.viewmodel
 
 import android.app.Application
-import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.jalsanchay.tracker.data.AppDatabase
 import com.jalsanchay.tracker.data.RainfallRecordEntity
 import com.jalsanchay.tracker.data.UserPreferencesEntity
+import com.jalsanchay.tracker.network.RetrofitClient
 import com.google.firebase.auth.FirebaseAuth
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val db = AppDatabase.getDatabase(application)
@@ -30,9 +28,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         user?.uid?.let { db.rainfallRecordDao().getRainfallRecords(it) } ?: flowOf(emptyList())
     }
 
-    // Temporary states for Dashboard Tank visualization
-    var currentTankLevel = mutableStateOf(0f)
-        private set
+    // API States
+    private val _aqi = MutableStateFlow<Int?>(null)
+    val aqi: StateFlow<Int?> = _aqi
+
+    private val _rainfallToday = MutableStateFlow<Float?>(null)
+    val rainfallToday: StateFlow<Float?> = _rainfallToday
+
+    // State for Dashboard Tank visualization
+    val currentTankLevel: StateFlow<Float> = rainfallRecords.map { records ->
+        records.sumOf { it.litersSaved.toDouble() }.toFloat()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0f)
+
+    init {
+        fetchWeatherData()
+    }
+
+    private fun fetchWeatherData() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                try {
+                    val weather = RetrofitClient.weatherApi.getCurrentWeather(apiKey = RetrofitClient.API_KEY)
+                    _rainfallToday.value = weather.rain?.oneHour ?: weather.rain?.threeHour
+                    
+                    val pollution = RetrofitClient.weatherApi.getAirPollution(apiKey = RetrofitClient.API_KEY)
+                    _aqi.value = pollution.list.firstOrNull()?.main?.aqi
+                } catch (e: Exception) {
+                    _rainfallToday.value = null
+                    _aqi.value = null
+                }
+            }
+        }
+    }
 
     fun login(email: String, password: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
         auth.signInWithEmailAndPassword(email, password)
@@ -69,7 +96,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveUserPreferences(name: String, area: Float, capacity: Float, type: String) {
         val uid = auth.currentUser?.uid ?: return
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             db.userPreferencesDao().upsertUserPreferences(
                 UserPreferencesEntity(
                     userId = uid,
@@ -82,21 +109,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun addRainfall(amountMm: Float, area: Float, efficiency: Float, capacity: Float) {
+    fun addRainfall(amountMm: Float, area: Float, efficiency: Float, capacity: Float, surfaceType: String = "RCC") {
         val uid = auth.currentUser?.uid ?: return
         val liters = amountMm * area * efficiency
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             db.rainfallRecordDao().insertRainfallRecord(
                 RainfallRecordEntity(
                     userId = uid,
                     date = System.currentTimeMillis(),
                     amountMm = amountMm,
-                    litersSaved = liters
+                    litersSaved = liters,
+                    roofAreaSqm = area,
+                    tankCapacityLiters = capacity,
+                    surfaceType = surfaceType
                 )
             )
-            // Simple tank update logic (stateless for now, based on session)
-            val newLevel = currentTankLevel.value + liters
-            currentTankLevel.value = newLevel.coerceAtMost(capacity)
         }
     }
 }
